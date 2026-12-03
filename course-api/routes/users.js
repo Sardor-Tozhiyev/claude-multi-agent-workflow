@@ -3,6 +3,16 @@ const store = require('../db/store');
 
 const router = express.Router();
 
+const isNonEmptyString = (value) => typeof value === 'string' && value.trim() !== '';
+
+// Reject ids that aren't plain positive integers, before Number() can coerce them.
+router.param('id', (req, res, next, id) => {
+  if (!/^[1-9]\d*$/.test(id)) {
+    return res.status(400).json({ error: 'id must be a positive integer' });
+  }
+  return next();
+});
+
 // GET /users — list all users.
 router.get('/', (req, res) => {
   res.json(store.listUsers());
@@ -20,8 +30,8 @@ router.get('/:id', (req, res) => {
 // POST /users — create a user. Requires name and email.
 router.post('/', (req, res) => {
   const { name, email } = req.body;
-  if (!name || !email) {
-    return res.status(400).json({ error: 'name and email are required' });
+  if (!isNonEmptyString(name) || !isNonEmptyString(email)) {
+    return res.status(400).json({ error: 'name and email must be non-empty strings' });
   }
   const user = store.createUser({ name, email });
   return res.status(201).json(user);
@@ -32,6 +42,9 @@ router.put('/:id', (req, res) => {
   const { name, email } = req.body;
   if (name === undefined && email === undefined) {
     return res.status(400).json({ error: 'name or email is required' });
+  }
+  if ([name, email].some((value) => value !== undefined && !isNonEmptyString(value))) {
+    return res.status(400).json({ error: 'name and email must be non-empty strings' });
   }
   const user = store.updateUser(Number(req.params.id), { name, email });
   if (!user) {
