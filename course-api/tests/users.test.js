@@ -98,3 +98,33 @@ for (const id of ['abc', '0x1', '1e0', '1.0']) {
     assert.deepEqual(store.getUser(1), before);
   });
 }
+
+for (const id of ['0', '007']) {
+  test(`GET /users/${id} returns 400 for an invalid id`, async () => {
+    const res = await request(app).get(`/users/${id}`);
+    assertJsonError(res, 400);
+  });
+}
+
+for (const [method, path, body] of [
+  ['post', '/users', { name: 'Bob', email: 'not-an-email' }],
+  ['put', '/users/1', { email: 'x' }],
+]) {
+  test(`${method.toUpperCase()} ${path} returns 400 for a malformed email`, async () => {
+    const before = store.listUsers().map((user) => ({ ...user }));
+    const res = await request(app)[method](path).send(body);
+    assertJsonError(res, 400);
+    assert.deepEqual(store.listUsers(), before);
+  });
+}
+
+for (const [method, path, status] of [['post', '/users', 201], ['put', '/users/1', 200]]) {
+  test(`${method.toUpperCase()} ${path} trims name and email before storing`, async () => {
+    const res = await request(app)[method](path)
+      .send({ name: '  Bob  ', email: ' bob@example.com ' });
+    assert.equal(res.status, status);
+    const stored = store.getUser(res.body.id);
+    assert.equal(stored.name, 'Bob');
+    assert.equal(stored.email, 'bob@example.com');
+  });
+}

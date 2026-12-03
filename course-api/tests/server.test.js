@@ -35,3 +35,23 @@ for (const [method, path] of [['get', '/nope'], ['delete', '/users/1']]) {
     assertJsonError(res, 404);
   });
 }
+
+test('an unexpected error returns a JSON 500 without leaking details', async (t) => {
+  const failure = new Error('secret store failure');
+  t.mock.method(store, 'getUser', () => { throw failure; });
+  const log = t.mock.method(console, 'error', () => {});
+  const res = await request(app).get('/users/1');
+  assertJsonError(res, 500);
+  assert.deepEqual(res.body, { error: 'Internal server error' });
+  assert.equal(log.mock.callCount(), 1);
+  assert.equal(log.mock.calls[0].arguments[0], failure);
+});
+
+test('POST /users with an unsupported charset returns a JSON 415', async () => {
+  const res = await request(app)
+    .post('/users')
+    .set('Content-Type', 'application/json; charset=latin1')
+    .send('{}');
+  assertJsonError(res, 415);
+  assert.match(res.body.error, /unsupported charset/);
+});
